@@ -64,6 +64,17 @@ describe("reading notes persistence", () => {
     );
     expect(() => readNotes(localStorage)).toThrow("Invalid reading notes");
   });
+  it('rejects duplicate note ids in storage', () => {
+    localStorage.setItem(
+      NOTES_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        notes: [note, { ...note }],
+      }),
+    )
+    expect(() => readNotes(localStorage)).toThrow('Invalid reading notes')
+  })
+
   it("updates and deletes only the requested note", () => {
     mutateNotes(localStorage, () => [note, { ...note, id: "note-2" }]);
     mutateNotes(localStorage, (current) =>
