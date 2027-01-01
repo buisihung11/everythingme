@@ -107,3 +107,59 @@ export function mutateNotes(
   storage.setItem(NOTES_STORAGE_KEY, JSON.stringify({ version: 1, notes }));
   return notes;
 }
+
+/** Applies a save or highlight to the in-memory note list (persistence is separate). */
+export function applyNoteDraft(
+  current: ReadingNote[],
+  draft: NoteDraft,
+  options?: { id?: string; now?: string; createId?: () => string },
+): ReadingNote[] {
+  const now = options?.now ?? new Date().toISOString();
+  const createId = options?.createId ?? (() => crypto.randomUUID());
+
+  if (options?.id) {
+    if (!current.some((note) => note.id === options.id)) {
+      throw new Error("Note removed in another tab");
+    }
+    return current.map((note) =>
+      note.id === options.id
+        ? { ...note, body: draft.body.trim(), updatedAt: now }
+        : note,
+    );
+  }
+
+  const existing =
+    draft.anchor &&
+    current.find(
+      (note) =>
+        note.postUrl === draft.postUrl &&
+        note.anchor?.start === draft.anchor?.start &&
+        note.anchor?.quote === draft.anchor?.quote,
+    );
+  if (existing) {
+    const colorChanged =
+      draft.color !== undefined && draft.color !== existing.color;
+    if (!draft.body.trim() && !colorChanged) return current;
+    return current.map((note) =>
+      note.id === existing.id
+        ? {
+            ...note,
+            color: draft.color ?? note.color,
+            body: [note.body, draft.body.trim()].filter(Boolean).join("\n\n"),
+            updatedAt: now,
+          }
+        : note,
+    );
+  }
+
+  return [
+    {
+      ...draft,
+      body: draft.body.trim(),
+      id: createId(),
+      createdAt: now,
+      updatedAt: now,
+    },
+    ...current,
+  ];
+}

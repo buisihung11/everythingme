@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  applyNoteDraft,
   mutateNotes,
   NOTES_STORAGE_KEY,
   readNotes,
@@ -76,5 +77,91 @@ describe("reading notes persistence", () => {
       current.filter((item) => item.id !== note.id),
     );
     expect(readNotes(localStorage)).toEqual([{ ...note, id: "note-2" }]);
+  });
+});
+
+const anchoredNote: ReadingNote = {
+  ...note,
+  anchor: { start: 0, end: 4, quote: "idea", prefix: "", suffix: "" },
+  body: "",
+  color: "yellow",
+};
+
+describe("applyNoteDraft", () => {
+  it("creates a note with a stable id and timestamps when createId is provided", () => {
+    const result = applyNoteDraft(
+      [],
+      {
+        postUrl: note.postUrl,
+        postTitle: note.postTitle,
+        anchor: null,
+        body: " Fresh ",
+      },
+      { now: "2026-06-01T00:00:00.000Z", createId: () => "new-id" },
+    );
+    expect(result).toEqual([
+      {
+        ...note,
+        id: "new-id",
+        body: "Fresh",
+        createdAt: "2026-06-01T00:00:00.000Z",
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("does not duplicate highlights for the same passage", () => {
+    const current = [anchoredNote];
+    expect(
+      applyNoteDraft(current, {
+        postUrl: anchoredNote.postUrl,
+        postTitle: anchoredNote.postTitle,
+        anchor: anchoredNote.anchor,
+        color: "yellow",
+        body: "",
+      }),
+    ).toBe(current);
+  });
+
+  it("updates highlight color without appending empty body text", () => {
+    const result = applyNoteDraft(
+      [anchoredNote],
+      {
+        postUrl: anchoredNote.postUrl,
+        postTitle: anchoredNote.postTitle,
+        anchor: anchoredNote.anchor,
+        color: "blue",
+        body: "",
+      },
+      { now: "2026-06-02T00:00:00.000Z" },
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0].color).toBe("blue");
+    expect(result[0].updatedAt).toBe("2026-06-02T00:00:00.000Z");
+  });
+
+  it("appends note text when the same passage is saved again", () => {
+    const withBody = { ...anchoredNote, body: "First thought" };
+    const result = applyNoteDraft(
+      [withBody],
+      {
+        postUrl: withBody.postUrl,
+        postTitle: withBody.postTitle,
+        anchor: withBody.anchor,
+        body: "Second thought",
+      },
+      { now: "2026-06-03T00:00:00.000Z" },
+    );
+    expect(result[0].body).toBe("First thought\n\nSecond thought");
+  });
+
+  it("throws when editing a note that was removed elsewhere", () => {
+    expect(() =>
+      applyNoteDraft(
+        [note],
+        { postUrl: note.postUrl, postTitle: note.postTitle, anchor: null, body: "x" },
+        { id: "missing" },
+      ),
+    ).toThrow("Note removed in another tab");
   });
 });
