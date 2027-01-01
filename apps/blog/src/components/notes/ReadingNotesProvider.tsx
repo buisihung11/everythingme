@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  applyNoteDraft,
   mutateNotes,
   NOTES_STORAGE_KEY,
   readNotes,
@@ -50,54 +51,7 @@ export function ReadingNotesProvider({ children }: { children: ReactNode }) {
   }
 
   function saveNote(draft: NoteDraft, id?: string) {
-    return persist((current) => {
-      const now = new Date().toISOString();
-      if (id) {
-        if (!current.some((note) => note.id === id))
-          throw new Error("Note removed in another tab");
-        return current.map((note) =>
-          note.id === id
-            ? { ...note, body: draft.body.trim(), updatedAt: now }
-            : note,
-        );
-      }
-      // Selecting the exact same passage twice should not create duplicate highlights.
-      const existing =
-        draft.anchor &&
-        current.find(
-          (note) =>
-            note.postUrl === draft.postUrl &&
-            note.anchor?.start === draft.anchor?.start &&
-            note.anchor?.quote === draft.anchor?.quote,
-        );
-      if (existing) {
-        const colorChanged =
-          draft.color !== undefined && draft.color !== existing.color;
-        if (!draft.body.trim() && !colorChanged) return current;
-        return current.map((note) =>
-          note.id === existing.id
-            ? {
-                ...note,
-                color: draft.color ?? note.color,
-                body: [note.body, draft.body.trim()]
-                  .filter(Boolean)
-                  .join("\n\n"),
-                updatedAt: now,
-              }
-            : note,
-        );
-      }
-      return [
-        {
-          ...draft,
-          body: draft.body.trim(),
-          id: crypto.randomUUID(),
-          createdAt: now,
-          updatedAt: now,
-        },
-        ...current,
-      ];
-    });
+    return persist((current) => applyNoteDraft(current, draft, { id }));
   }
 
   return (
